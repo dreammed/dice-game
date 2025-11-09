@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="th">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>เกมทอยลูกเต๋า 2 ลูก</title>
+    <!-- TailwindCSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .die {
+            width: 80px;
+            height: 80px;
+            border-radius: 16px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, .15);
+            background: #fff;
+            display: grid;
+            place-items: center;
+        }
+
+        .pip {
+            width: 12px;
+            height: 12px;
+            background: #111;
+            border-radius: 999px;
+        }
+
+        .rolling {
+            animation: wobble .6s ease-in-out;
+        }
+
+        @keyframes wobble {
+            0% {
+                transform: rotate(0) translateY(0);
+            }
+
+            25% {
+                transform: rotate(10deg) translateY(-6px);
+            }
+
+            50% {
+                transform: rotate(-8deg) translateY(4px);
+            }
+
+            75% {
+                transform: rotate(6deg) translateY(-2px);
+            }
+
+            100% {
+                transform: rotate(0) translateY(0);
+            }
+        }
+    </style>
+</head>
+
+<body class="min-h-screen bg-slate-100 text-slate-900">
+    <div class="max-w-3xl mx-auto p-4 sm:p-6">
+        <header class="flex items-center justify-between gap-3 mb-6">
+            <h1 class="text-2xl sm:text-3xl font-bold">🎲 เกมทอยลูกเต๋า 2 ลูก</h1>
+            <button id="btnReset" class="px-3 py-2 text-sm rounded-xl bg-slate-200 hover:bg-slate-300">รีเซ็ต</button>
+        </header>
+
+        <main class="grid md:grid-cols-2 gap-6 items-start">
+            <!-- Dice + Controls -->
+            <section class="bg-white rounded-2xl shadow-sm p-5">
+                <div class="flex items-center justify-center gap-6 mb-5">
+                    <div id="die1" class="die" aria-label="ลูกเต๋า 1" role="img"></div>
+                    <div id="die2" class="die" aria-label="ลูกเต๋า 2" role="img"></div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 justify-center">
+                    <button id="btnRoll"
+                        class="px-5 py-3 rounded-2xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700 active:scale-[.98]">ทอยเดี๋ยวนี้</button>
+                    <label class="inline-flex items-center gap-2 text-sm">
+                        <input id="chkAuto" type="checkbox" class="w-4 h-4">
+                        <span>ทอยอัตโนมัติ</span>
+                    </label>
+                    <select id="selSpeed" class="px-3 py-2 rounded-xl bg-slate-100 text-sm">
+                        <option value="1200">ช้า</option>
+                        <option value="800" selected>ปกติ</option>
+                        <option value="400">เร็ว</option>
+                    </select>
+                </div>
+                <p id="sumText" class="text-center mt-4 text-lg font-medium">ผลรวม: -</p>
+            </section>
+
+            <!-- Stats & History -->
+            <section class="bg-white rounded-2xl shadow-sm p-5">
+                <h2 class="text-xl font-semibold mb-3">สถิติ</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+                    <div class="p-3 rounded-xl bg-slate-50">
+                        <div class="text-xs text-slate-500">จำนวนครั้งที่ทอย</div>
+                        <div id="statRolls" class="text-2xl font-bold">0</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50">
+                        <div class="text-xs text-slate-500">จำนวนครั้งออกคู่ (ดับเบิล)</div>
+                        <div id="statDoubles" class="text-2xl font-bold">0</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50">
+                        <div class="text-xs text-slate-500">ค่าเฉลี่ยผลรวม</div>
+                        <div id="statAvg" class="text-2xl font-bold">0.0</div>
+                    </div>
+                </div>
+
+                <details class="mb-4">
+                    <summary class="cursor-pointer select-none py-2 px-3 bg-slate-100 rounded-lg">ความถี่ผลรวม (2–12)
+                    </summary>
+                    <div id="freqBars" class="mt-3 space-y-2"></div>
+                </details>
+
+                <h2 class="text-xl font-semibold mb-2">ประวัติการทอยล่าสุด</h2>
+                <ol id="history" class="text-sm space-y-1 list-decimal list-inside"></ol>
+            </section>
+        </main>
+
+        <footer class="mt-8 text-center text-xs text-slate-500">ทำด้วย ♥ ในไฟล์เดียว ใช้งานได้ทั้งมือถือและเดสก์ท็อป
+        </footer>
+    </div>
+
+    <script>
+        // ===== Utility: render pips for a face (1–6) =====
+        function renderFace(n) {
+            // 3x3 grid positions
+            const grid = [
+                [1, 1], [1, 2], [1, 3],
+                [2, 1], [2, 2], [2, 3],
+                [3, 1], [3, 2], [3, 3]
+            ];
+            const byFace = {
+                1: [4],
+                2: [0, 8],
+                3: [0, 4, 8],
+                4: [0, 2, 6, 8],
+                5: [0, 2, 4, 6, 8],
+                6: [0, 2, 3, 5, 6, 8]
+            }[n] || [4];
+            const wrap = document.createElement('div');
+            wrap.className = 'grid grid-cols-3 gap-2';
+            grid.forEach((pos, idx) => {
+                const cell = document.createElement('div');
+                cell.className = 'w-6 h-6 flex items-center justify-center';
+                if (byFace.includes(idx)) {
+                    const dot = document.createElement('div');
+                    dot.className = 'pip';
+                    cell.appendChild(dot);
+                }
+                wrap.appendChild(cell);
+            });
+            return wrap;
+        }
+
+        const die1 = document.getElementById('die1');
+        const die2 = document.getElementById('die2');
+        const btnRoll = document.getElementById('btnRoll');
+        const btnReset = document.getElementById('btnReset');
+        const chkAuto = document.getElementById('chkAuto');
+        const selSpeed = document.getElementById('selSpeed');
+        const sumText = document.getElementById('sumText');
+        const historyEl = document.getElementById('history');
+        const statRolls = document.getElementById('statRolls');
+        const statDoubles = document.getElementById('statDoubles');
+        const statAvg = document.getElementById('statAvg');
+        const freqBars = document.getElementById('freqBars');
+
+        const state = {
+            rolls: 0,
+            doubles: 0,
+            sumTotal: 0,
+            freq: Array(13).fill(0), // index by sum
+            history: [] // [{a,b,sum}]
+        };
+
+        function drawDie(el, n) {
+            el.innerHTML = '';
+            el.appendChild(renderFace(n));
+            el.classList.remove('rolling');
+            void el.offsetWidth; // reflow for restart animation
+            el.classList.add('rolling');
+        }
+
+        function updateStats() {
+            statRolls.textContent = state.rolls;
+            statDoubles.textContent = state.doubles;
+            statAvg.textContent = state.rolls ? (state.sumTotal / state.rolls).toFixed(1) : '0.0';
+
+            // freq bars 2..12
+            freqBars.innerHTML = '';
+            const max = Math.max(1, ...state.freq.slice(2));
+            for (let s = 2; s <= 12; s++) {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-2';
+                const label = document.createElement('div');
+                label.className = 'w-10 text-right text-xs text-slate-500';
+                label.textContent = s;
+                const barWrap = document.createElement('div');
+                barWrap.className = 'flex-1 bg-slate-100 rounded-full overflow-hidden h-3';
+                const bar = document.createElement('div');
+                const pct = Math.round((state.freq[s] / max) * 100);
+                bar.style.width = pct + '%';
+                bar.className = 'h-full bg-indigo-600';
+                barWrap.appendChild(bar);
+                const val = document.createElement('div');
+                val.className = 'w-8 text-right text-xs';
+                val.textContent = state.freq[s];
+                row.append(label, barWrap, val);
+                freqBars.appendChild(row);
+            }
+        }
+
+        function renderHistory() {
+            historyEl.innerHTML = '';
+            const last = state.history.slice(-10).reverse();
+            last.forEach((h, i) => {
+                const li = document.createElement('li');
+                li.textContent = `(${h.a} + ${h.b}) = ${h.sum}` + (h.a === h.b ? ' 🎉 ดับเบิล!' : '');
+                historyEl.appendChild(li);
+            });
+        }
+
+        function roll() {
+            const a = 1 + Math.floor(Math.random() * 6);
+            const b = 1 + Math.floor(Math.random() * 6);
+            drawDie(die1, a);
+            drawDie(die2, b);
+            const sum = a + b;
+            sumText.textContent = `ผลรวม: ${sum}`;
+
+            state.rolls++;
+            state.sumTotal += sum;
+            state.freq[sum]++;
+            if (a === b) state.doubles++;
+            state.history.push({ a, b, sum });
+
+            updateStats();
+            renderHistory();
+        }
+
+        function reset() {
+            state.rolls = 0; state.doubles = 0; state.sumTotal = 0; state.freq = Array(13).fill(0); state.history = [];
+            die1.innerHTML = ''; die2.innerHTML = '';
+            sumText.textContent = 'ผลรวม: -';
+            updateStats();
+            renderHistory();
+        }
+
+        let timer = null;
+        function setAuto(on) {
+            if (timer) { clearInterval(timer); timer = null; }
+            if (on) {
+                const speed = parseInt(selSpeed.value, 10) || 800;
+                timer = setInterval(roll, speed);
+            }
+        }
+
+        // Init
+        drawDie(die1, 1); drawDie(die2, 1); // starting faces
+        updateStats();
+
+        btnRoll.addEventListener('click', roll);
+        btnReset.addEventListener('click', reset);
+        chkAuto.addEventListener('change', e => setAuto(e.target.checked));
+        selSpeed.addEventListener('change', () => { if (chkAuto.checked) setAuto(true); });
+
+        // Keyboard: Space to roll
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') { e.preventDefault(); roll(); }
+        });
+    </script>
+</body>
+
+</html>
